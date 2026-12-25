@@ -405,7 +405,7 @@ function renderBiz() {
         : `<div class="breakdown" style="margin-top:8px">
           ${x.next ? ln(`Nächste Zahlung Ende ${my(x.next.m)}`, eur(x.next.pay, 1), 1) + ln('davon Zinsen / Tilgung', `${eur(x.next.interest)} / ${eur(x.next.principal)}`) : ''}
           ${firstRepay && firstRepay.m > m ? ln('Erste Tilgung', my(firstRepay.m)) : ''}
-          ${x.next ? ln('Im Schnitt pro Monat, nächste 12 Monate', eur(x.rows.filter(r => r.m > m && r.m <= m + 12).reduce((a, r) => a + r.pay, 0) / 12)) : ''}
+          ${x.next && x.running ? ln('Im Schnitt pro Monat, nächste 12 Monate', eur(x.rows.filter(r => r.m > m && r.m <= m + 12).reduce((a, r) => a + r.pay, 0) / 12)) : ''}
           ${x.running ? ln(`Zinsen ${year}`, eur(ty.reduce((a, r) => a + r.interest, 0))) : ''}
           ${ln('Zinsen gesamt', eur(x.interest), 1)}${ln('Noch zu zahlende Zinsen', eur(x.interest - x.paidInt))}
           ${ln('Gesamtkosten mit Zinsen', eur(Calc.num(l.principal) + x.interest), 1)}
