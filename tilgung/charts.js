@@ -33,7 +33,7 @@
   const legend = series => `<div class="legend">${series.map(s => `<span><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('')}</div>`;
 
   // Gestapelte Jahressäulen: series [{name,color,values}], labels [Jahr]
-  function stacked(el, labels, series, alt) {
+  function stacked(el, labels, series, alt, when = 'Ende ') {
     const sums = labels.map((_, i) => series.reduce((a, s) => a + s.values[i], 0));
     el.innerHTML = legend(series) + '<div class="chart"></div>';
     const box = el.querySelector('.chart'), f = frame(box, Math.max(...sums, 1), 220);
@@ -49,7 +49,7 @@
         acc += v;
       });
       if (i % every === 0) g += `<text x="${cx}" y="${f.H - 7}" text-anchor="middle">${esc(lb)}</text>`;
-      hits.push({ x: cx, html: `<b>Ende ${esc(lb)}: ${eur(sums[i])}</b>${series.filter(s => s.values[i] > 0).map(s => `<br>${esc(s.name)}: ${eur(s.values[i])}`).join('')}` });
+      hits.push({ x: cx, html: `<b>${when}${esc(lb)}: ${eur(sums[i])}</b>${series.filter(s => s.values[i] > 0).map(s => `<br>${esc(s.name)}: ${eur(s.values[i])}`).join('')}` });
     });
     box.innerHTML = `<svg viewBox="0 0 ${f.W} ${f.H}" role="img" aria-label="${esc(alt)}">${g}${cross(f)}</svg>`;
     tooltip(box, f, hits);

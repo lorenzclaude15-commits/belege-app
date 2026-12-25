@@ -122,7 +122,7 @@ function lockNow() {
 
 // ---------- Navigation ----------
 const VIEWS = {
-  home: ['Start', renderHome], loans: ['Kredite', renderLoans], must: ['Pflicht-Sondertilgung', renderMust],
+  home: ['Start', renderHome], loans: ['Kredite', renderLoans], costs: ['Gesamtkosten', renderCosts], must: ['Pflicht-Sondertilgung', renderMust],
   advice: ['Vorschlag', renderAdvice], more: ['Mehr', renderMore],
 };
 function show(view) {
@@ -230,6 +230,51 @@ function renderLoans() {
   el.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { S.mode = b.dataset.mode; renderLoans(); }; });
   el.querySelectorAll('[data-extra]').forEach(b => { b.onclick = () => openExtra(b.dataset.extra); });
   $('#exAdd').onclick = () => openExtra(null, l.id);
+}
+
+// ---------- Gesamtkosten ----------
+// Es zählen nur Sondertilgungen, die bis heute wirklich geleistet sind. Geplante oder nötige Beträge bleiben außen vor.
+function costOf(l, rate) {
+  const m = nowM(), today = todayIso(), data = { ...D(), extras: Calc.live(D().extras).filter(e => e.date <= today) };
+  const ex = Calc.extrasOf(data, l.id), rows = Calc.schedule(l, ex, rate), plain0 = Calc.schedule(l, new Map(), rate);
+  const sum = (rs, f) => rs.reduce((a, r) => a + f(r), 0), int = r => r.interest, all = r => r.pay + r.extra;
+  const last = rows[rows.length - 1], ok = !!last && last.bal <= 0, ok0 = plain0.length > 0 && plain0[plain0.length - 1].bal <= 0;
+  const past = rows.filter(r => r.m <= m), fixEnd = l.fixedUntil ? Calc.ym(l.fixedUntil) : Infinity;
+  return { l, rows, ok, end: ok ? last.m : null, principal: Calc.num(l.principal), interest: sum(rows, int), total: sum(rows, all), paid: sum(past, all), paidInt: sum(past, int),
+    after: sum(rows.filter(r => r.m > fixEnd), int), extra: sum(past, r => r.extra), saved: ok && ok0 ? sum(plain0, int) - sum(rows, int) : 0, sooner: ok && ok0 ? plain0.length - rows.length : 0 };
+}
+function renderCosts() {
+  const el = $('#view-costs'), m = nowM(), all = Calc.loans(D()).map(l => costOf(l, follow())), run = all.filter(c => !(c.ok && c.end < m)), C = run.filter(c => c.ok), bad = run.filter(c => !c.ok);
+  if (!run.length) { el.innerHTML = '<div class="card empty">Alle Kredite sind bezahlt. 🎉</div>'; return; }
+  const sum = k => C.reduce((a, c) => a + c[k], 0), ln = (t, v, b) => `<div class="ln"><span class="m">${t}</span>${b ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
+  const later = C.some(c => c.after > 0.5);
+  el.innerHTML = `
+    <div class="card hero"><div class="lbl">Gesamtkosten aller laufenden Kredite</div><div class="total">${eur(sum('total'))}</div>
+      <div class="small muted">${eur(sum('principal'))} Darlehen + <b>${eur(sum('interest'))} Zinsen</b></div></div>
+    ${bad.length ? `<div class="note bad" style="margin-bottom:12px">Nicht mitgezählt: ${bad.map(c => esc(c.l.name)).join(', ')}. Die Rate deckt die Zinsen nicht.</div>` : ''}
+    <div class="kpis">
+      <div class="kpi"><div class="l">Bisher gezahlt</div><div class="v">${eur(sum('paid'))}</div><div class="s">davon ${eur(sum('paidInt'))} Zinsen</div></div>
+      <div class="kpi"><div class="l">Noch zu zahlen</div><div class="v">${eur(sum('total') - sum('paid'))}</div><div class="s">davon ${eur(sum('interest') - sum('paidInt'))} Zinsen</div></div>
+      <div class="kpi"><div class="l">Sondertilgungen</div><div class="v">${eur(sum('extra'))}</div><div class="s">bis heute geleistet</div></div>
+      <div class="kpi"><div class="l">Dadurch gespart</div><div class="v">${eur(sum('saved'))}</div><div class="s">Zinsen über die Laufzeit</div></div>
+    </div>
+    <div class="cols">${C.map(c => `<div class="card"><div class="loanhead"><h2>${dot(c.l)}${esc(c.l.name)}</h2><span class="muted small">${pct(c.l.rate)}</span></div>
+      <div class="bignum">${eur(c.total)}</div><div class="small muted">bezahlt ${my(c.end)}${Calc.started(c.l, m) ? '' : `, Auszahlung ${my(Calc.ym(c.l.payout || c.l.first))}`}</div>
+      <div class="breakdown" style="margin-top:8px">${ln('Darlehen', eur(c.principal))}${ln('Zinsen gesamt', eur(c.interest), 1)}
+        ${c.after > 0.5 ? ln(`davon bis ${my(Calc.ym(c.l.fixedUntil))} (fest)`, eur(c.interest - c.after)) + ln('davon danach (geschätzt)', eur(c.after)) : ''}
+        ${ln('Zinsaufschlag auf das Darlehen', pct(Math.round(c.interest / (c.principal || 1) * 1000) / 10))}
+        ${ln('Bisher gezahlt', eur(c.paid))}${ln('Noch zu zahlen', eur(c.total - c.paid))}
+        ${c.extra ? ln('Sondertilgungen bis heute', eur(c.extra)) + ln('Dadurch gesparte Zinsen', eur(c.saved)) + (c.sooner ? ln('Früher bezahlt um', `${c.sooner} ${c.sooner === 1 ? 'Monat' : 'Monate'}`) : '') : ''}</div></div>`).join('')}</div>
+    ${sum('interest') > 0.5 ? '<div class="card"><h2>Zinsen pro Jahr</h2><div id="costChart"></div></div>' : ''}
+    ${later ? `<div class="card"><h2>Je nach Anschlusszins</h2><table class="tbl"><thead><tr><th>Zins nach der Bindung</th><th>Zinsen</th><th>Gesamtkosten</th></tr></thead><tbody>
+      ${[...new Set([2, 3, 4, 5, 6, 7, 8, follow()])].sort((a, b) => a - b).map(z => { const q = C.map(c => costOf(c.l, z)), fine = q.every(x => x.ok); return `<tr class="${z === follow() ? 'hit' : ''}"><td>${pct(z)}</td><td>${fine ? eur(q.reduce((a, x) => a + x.interest, 0)) : '–'}</td><td>${fine ? eur(q.reduce((a, x) => a + x.total, 0)) : 'Rate zu klein'}</td></tr>`; }).join('')}</tbody></table>
+      <p class="hint small">Bis zum Ende der Zinsbindung steht der Zinssatz fest. Danach ist mit ${pct(follow())} gerechnet, einstellbar unter „Vorschlag“.</p></div>` : ''}
+    <p class="hint small">Eingerechnet sind nur Sondertilgungen, die bis heute eingetragen und geleistet sind. Künftige Sondertilgungen senken die Kosten weiter. Die Monatsraten laufen unverändert, bis alles bezahlt ist.</p>`;
+  if ($('#costChart')) {
+    const withInt = C.filter(c => c.interest > 0.5), a = Math.min(...withInt.map(c => Calc.yearOf(c.rows[0].m))), b = Math.max(...withInt.map(c => Calc.yearOf(c.end))), ys = [];
+    for (let y = a; y <= b; y++) ys.push(y);
+    Charts.stacked($('#costChart'), ys, withInt.map(c => { const by = new Map(Calc.byYear(c.rows).map(x => [x.year, x.interest])); return { name: c.l.name, color: color(c.l.id), values: ys.map(y => by.get(y) || 0) }; }), 'Zinsen je Jahr und Kredit', '');
+  }
 }
 
 // ---------- Pflicht-Sondertilgung ----------
@@ -554,7 +599,7 @@ function init() {
     else if (Store.unlocked && hiddenAt && Date.now() - hiddenAt > 180000) lockNow();
     else if (Store.unlocked) syncNow(false);
   });
-  window.addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; if (['home', 'loans'].includes(S.view)) refresh(); } });
+  window.addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; if (['home', 'loans', 'costs'].includes(S.view)) refresh(); } });
   if (!window.crypto?.subtle) { document.body.innerHTML = '<p style="padding:24px">Diese App braucht eine sichere Verbindung (https).</p>'; return; }
   showLock(Store.exists() ? 'unlock' : 'setup');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service Worker', e));

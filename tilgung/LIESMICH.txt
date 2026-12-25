@@ -9,6 +9,8 @@ Was sie kann
   Start      Restschuld, Tilgung und Zinsen dieses Jahr, schuldenfrei ab wann.
              Von Oktober bis Dezember Hinweis auf die Sondertilgung.
   Kredite    Tilgungsplan je Kredit nach Jahren oder Monaten.
+  Kosten     Gesamtkosten je Kredit mit Zinsen, nur mit den bis heute
+             geleisteten Sondertilgungen.
   Pflicht    Wie viel je Kredit in den verbleibenden Jahren sondergetilgt
              werden muss, damit er am Ende der Zinsbindung bezahlt ist.
   Vorschlag  Verfügbares Kapital eingeben, Aufteilung und Kosten der
