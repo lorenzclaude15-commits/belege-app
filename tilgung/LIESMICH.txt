@@ -15,6 +15,8 @@ Was sie kann
              werden muss, damit er am Ende der Zinsbindung bezahlt ist.
   Vorschlag  Verfügbares Kapital eingeben, Aufteilung und Kosten der
              Absicherung sehen.
+  Geschäft   Geschäftskredite getrennt von den Hauskrediten, ohne
+             Sondertilgung. Offene Konditionen später nachtragen.
   Mehr       Kredite, Excel, Kalenderdatei, Sicherung, Synchronisation, PIN.
 
 Datenschutz

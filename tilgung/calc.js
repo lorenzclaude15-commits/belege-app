@@ -10,7 +10,9 @@
   const yearOf = i => Math.floor(i / 12);
   const live = list => (list || []).filter(x => !x.deleted);
 
-  const loans = data => live(data.loans);
+  // Geschäftskredite (biz) laufen getrennt: eigener Reiter, eigener Plan, nie im Sondertilgungs-Vorschlag
+  const loans = data => live(data.loans).filter(l => !l.biz);
+  const bizLoans = data => live(data.loans).filter(l => l.biz);
   const isFixed = l => !!l.fixedUntil && num(l.rate) > 0;       // Kredit mit Zinsbindung, also mit Ziel "bis dahin bezahlt"
   const capOf = l => (num(l.rate) > 0 ? num(l.cap) : 0);        // zinsfreie Kredite bekommen keine Sondertilgung
   // Ab hier darf ohne Entschädigung voll getilgt werden: nach der Zinsbindung oder nach § 489 BGB (10 Jahre + 6 Monate Frist)
@@ -182,6 +184,52 @@
     return s ? Math.max(0, b / s) : 0;
   }
 
+  // ---- Geschäftskredite ----
+  // kind: tilgung (gleiche Tilgung plus Zinsen), annuitaet (gleiche Rate), end (Rückzahlung am Laufzeitende).
+  // every: Monate zwischen zwei Zahlungen. Zwischen Auszahlung und erster Tilgung fallen nur Zinsen an.
+  const has = v => v !== null && v !== undefined && v !== '';
+  function bizMissing(l) {
+    const out = [];
+    if (!num(l.principal)) out.push('Betrag');
+    if (!has(l.rate)) out.push('Zinssatz');
+    if (!l.payout) out.push('Auszahlung');
+    if (l.kind === 'end') { if (!l.end) out.push('Laufzeitende'); } else {
+      if (!l.first) out.push('erste Tilgung');
+      if (!num(l.payment) && !l.end) out.push(l.kind === 'annuitaet' ? 'Rate oder Laufzeitende' : 'Tilgungsrate oder Laufzeitende');
+    }
+    if (!out.length) {
+      if (l.kind !== 'end' && ym(l.first) <= ym(l.payout)) out.push('erste Tilgung nach der Auszahlung');
+      else if (l.end && ym(l.end) < ym(l.kind === 'end' ? l.payout : l.first)) out.push('Laufzeitende nach der ersten Zahlung');
+    }
+    return out;
+  }
+  function bizSchedule(l, follow) {
+    const rows = [], every = num(l.every) || 1, start = ym(l.payout), end = l.end ? ym(l.end) : Infinity, first = l.kind === 'end' ? end : ym(l.first);
+    const n = end < Infinity ? Math.floor((end - first) / every) + 1 : 0, i = num(l.rate) * every / 1200;
+    let bal = num(l.principal), rate = num(l.payment), acc = 0;
+    if (!rate && l.kind !== 'end') rate = l.kind === 'annuitaet' && i ? cent(bal * i / (1 - Math.pow(1 + i, -n))) : cent(bal / n);
+    for (let m = start + 1, k = 0; bal > 0 && k < MAX_MONTHS && m <= end; m++, k++) {
+      acc += bal * rateAt(l, m, follow) / 1200;
+      if ((((m - first) % every) + every) % every !== 0 && m !== end) continue;
+      const interest = cent(acc); acc = 0;
+      let principal = 0;
+      if (l.kind === 'end') principal = m === end ? bal : 0;
+      else if (m >= first) principal = l.kind === 'annuitaet' ? cent(rate - interest) : rate;
+      if (m >= first && l.kind === 'annuitaet' && principal <= 0) break; // Rate deckt die Zinsen nicht
+      // Ohne eigene Rate gleicht die letzte Zahlung die Rundung aus
+      if (!num(l.payment) && l.kind !== 'end' && m + every > end) principal = bal;
+      principal = Math.min(principal, bal);
+      bal = cent(bal - principal);
+      rows.push({ m, interest, principal, extra: 0, pay: cent(interest + principal), bal });
+    }
+    return rows;
+  }
+  function bizBalance(l, rows, m) {
+    let bal = m >= ym(l.payout) ? num(l.principal) : 0;
+    for (const r of rows) { if (r.m > m) break; bal = r.bal; }
+    return bal;
+  }
+
   // Empfehlung für das Planjahr
   function advise(data, year, budget, later, follow, reuse) {
     const b = y => (y === year ? budget : later);
@@ -200,6 +248,6 @@
     return [...map.values()];
   }
 
-  root.Calc = { ym, ymStr, yearOf, slot, live, loans, num, cent, isFixed, capOf, freeFrom, paymentAt, extrasOf, paidInYear, schedule, balanceAt, started, yearsLeft, planYear, required, allocate, simulate, advise, byYear, EXTRA_MONTH };
+  root.Calc = { ym, ymStr, yearOf, slot, live, loans, bizLoans, bizMissing, bizSchedule, bizBalance, num, cent, isFixed, capOf, freeFrom, paymentAt, extrasOf, paidInYear, schedule, balanceAt, started, yearsLeft, planYear, required, allocate, simulate, advise, byYear, EXTRA_MONTH };
   if (typeof module !== 'undefined') module.exports = root.Calc;
 })(typeof window !== 'undefined' ? window : globalThis);

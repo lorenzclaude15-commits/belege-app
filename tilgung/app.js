@@ -123,7 +123,7 @@ function lockNow() {
 // ---------- Navigation ----------
 const VIEWS = {
   home: ['Start', renderHome], loans: ['Kredite', renderLoans], costs: ['Gesamtkosten', renderCosts], must: ['Pflicht-Sondertilgung', renderMust],
-  advice: ['Vorschlag', renderAdvice], more: ['Mehr', renderMore],
+  advice: ['Vorschlag', renderAdvice], biz: ['Geschäftskredite', renderBiz], more: ['Mehr', renderMore],
 };
 function show(view) {
   S.view = view;
@@ -135,7 +135,7 @@ function show(view) {
 }
 function refresh() {
   if (!Store.unlocked) return;
-  if (S.view !== 'more' && !Calc.loans(D()).length) return renderEmpty($('#view-' + S.view));
+  if (!['more', 'biz'].includes(S.view) && !Calc.loans(D()).length) return renderEmpty($('#view-' + S.view));
   VIEWS[S.view][1]();
 }
 function renderEmpty(el) {
@@ -380,6 +380,67 @@ function renderAdvice() {
   el.querySelectorAll('[data-book]').forEach(b => { b.onclick = () => openExtra(null, b.dataset.book, +b.dataset.amt); });
 }
 
+// ---------- Geschäftskredite ----------
+const KINDS = { tilgung: 'Gleiche Tilgung plus Zinsen', annuitaet: 'Gleiche Rate (Annuität)', end: 'Rückzahlung am Ende' };
+const EVERY = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+const newBiz = name => ({ id: uid(), biz: true, name, principal: null, rate: null, kind: 'tilgung', every: 3, payout: '', first: '', payment: null, end: '', fixedUntil: '', updatedAt: Date.now() });
+function renderBiz() {
+  const el = $('#view-biz'), L = Calc.bizLoans(D()), m = nowM(), old = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  const X = L.map((l, i) => {
+    const missing = Calc.bizMissing(l), rows = missing.length ? [] : Calc.bizSchedule(l, follow()), past = rows.filter(r => r.m <= m), sum = (rs, k) => rs.reduce((a, r) => a + r[k], 0);
+    return { l, c: COLORS[i % COLORS.length], missing, rows, ok: rows.length > 0, running: !!l.payout && m >= Calc.ym(l.payout), bal: rows.length ? Calc.bizBalance(l, rows, m) : 0,
+      next: rows.find(r => r.m > m), interest: sum(rows, 'interest'), paidInt: sum(past, 'interest'), rest: rows.length ? rows[rows.length - 1].bal : 0 };
+  });
+  const ok = X.filter(x => x.ok), run = ok.filter(x => x.running), opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${t}</option>`).join('');
+  const f = (l, k, label, type) => `<label class="field"><span>${label}</span><input data-b="${esc(l.id)}" data-k="${k}" ${type ? `type="${type}"` : 'inputmode="decimal" placeholder="offen"'} value="${esc(type ? l[k] || '' : numStr(l[k]))}"></label>`;
+  const ln = (t, v, b) => `<div class="ln"><span class="m">${t}</span>${b ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
+  el.innerHTML = `
+    ${run.length ? `<div class="card hero"><div class="lbl">Restschuld Geschäftskredite heute</div><div class="total">${eur(run.reduce((a, x) => a + x.bal, 0))}</div><div class="small muted">getrennt von den Hauskrediten gerechnet</div></div>` : ''}
+    <div class="cols">${X.map(x => { const { l } = x, year = Calc.yearOf(m), ty = x.rows.filter(r => Calc.yearOf(r.m) === year), last = x.rows[x.rows.length - 1], firstRepay = x.rows.find(r => r.principal > 0); return `<div class="card">
+      <div class="loanhead"><h2><span class="dot" style="background:${x.c}"></span>${esc(l.name)}</h2><span class="pill ${x.missing.length ? 'warn' : 'ok'}">${x.missing.length ? 'offen' : x.running ? 'läuft' : 'geplant'}</span></div>
+      <div class="bignum">${x.ok && x.running ? eur(x.bal) : l.principal ? eur(l.principal) : '–'}</div>
+      <div class="small muted">${[x.ok && x.running ? `von ${eur(l.principal)}` : l.principal ? 'geplanter Betrag' : 'Betrag offen', l.rate != null && l.rate !== '' ? pct(l.rate) : 'Zinssatz offen', EVERY[l.every], 'keine Sondertilgung'].join(' · ')}</div>
+      ${x.missing.length ? `<div class="note">Noch einzutragen: ${esc(x.missing.join(', '))}. Dann rechnet die App den Tilgungsplan.</div>`
+        : !x.ok ? '<div class="note bad">Mit diesen Angaben ist kein Plan möglich. Die Rate deckt die Zinsen nicht.</div>'
+        : `<div class="breakdown" style="margin-top:8px">
+          ${x.next ? ln(`Nächste Zahlung Ende ${my(x.next.m)}`, eur(x.next.pay, 1), 1) + ln('davon Zinsen / Tilgung', `${eur(x.next.interest)} / ${eur(x.next.principal)}`) : ''}
+          ${firstRepay && firstRepay.m > m ? ln('Erste Tilgung', my(firstRepay.m)) : ''}
+          ${x.next ? ln('Im Schnitt pro Monat, nächste 12 Monate', eur(x.rows.filter(r => r.m > m && r.m <= m + 12).reduce((a, r) => a + r.pay, 0) / 12)) : ''}
+          ${x.running ? ln(`Zinsen ${year}`, eur(ty.reduce((a, r) => a + r.interest, 0))) : ''}
+          ${ln('Zinsen gesamt', eur(x.interest), 1)}${ln('Noch zu zahlende Zinsen', eur(x.interest - x.paidInt))}
+          ${ln('Gesamtkosten mit Zinsen', eur(Calc.num(l.principal) + x.interest), 1)}
+          ${x.rest > 0 ? ln(`Offen Ende ${my(last.m)}`, eur(x.rest), 1) : ln('Bezahlt', my(last.m))}</div>
+          ${x.rest > 0 ? '<div class="note bad">Mit dieser Rate ist der Kredit am Laufzeitende nicht bezahlt.</div>' : ''}`}
+      <details data-id="${esc(l.id)}" ${old.has(l.id) || (x.missing.length && !el.dataset.seen) ? 'open' : ''}><summary class="setrow"><b class="spacer">Konditionen</b><span class="muted">▾</span></summary><div class="setgrid">
+        ${f(l, 'name', 'Name', 'text')}
+        <div class="two">${f(l, 'principal', 'Kreditbetrag')}${f(l, 'rate', 'Sollzins in %')}</div>
+        <label class="field"><span>Rückzahlung</span><select data-b="${esc(l.id)}" data-k="kind">${opt(KINDS, l.kind)}</select></label>
+        <div class="two"><label class="field"><span>Zahlung</span><select data-b="${esc(l.id)}" data-k="every">${opt(EVERY, l.every)}</select></label>
+        ${l.kind === 'end' ? '' : f(l, 'payment', l.kind === 'annuitaet' ? 'Rate je Termin' : 'Tilgung je Termin')}</div>
+        <div class="two">${f(l, 'payout', 'Ausgezahlt Ende', 'month')}${l.kind === 'end' ? '' : f(l, 'first', 'Erste Tilgung Ende', 'month')}</div>
+        <div class="two">${f(l, 'end', 'Laufzeitende', 'month')}${f(l, 'fixedUntil', 'Zins fest bis', 'month')}</div>
+        <p class="hint small">${l.kind === 'end' ? 'Bis zum Laufzeitende fallen nur Zinsen an.' : 'Ist der Betrag je Termin noch offen, reicht das Laufzeitende. Vor der ersten Tilgung fallen nur Zinsen an.'}</p>
+        <button class="text danger" data-bdel="${esc(l.id)}">Geschäftskredit entfernen</button></div></details></div>`; }).join('')}</div>
+    ${L.length ? '' : '<div class="card empty"><h2>Noch keine Geschäftskredite</h2><p>Die Felder kannst du auch leer lassen, bis die Konditionen feststehen.</p></div>'}
+    <button class="big" id="bizAdd">＋ Geschäftskredit anlegen</button>
+    ${ok.length ? `<div class="card" style="margin-top:14px"><h2>Restschuld am Jahresende</h2><div id="bizChart"></div></div>
+    ${ok.map(x => `<div class="card"><h2>Zahlungsplan ${esc(x.l.name)}</h2><div class="scroll-x"><table class="tbl"><thead><tr><th>Jahr</th><th>Zahlung</th><th>Zinsen</th><th>Tilgung</th><th>Rest</th></tr></thead><tbody>
+      ${Calc.byYear(x.rows).map(a => `<tr class="${a.year === Calc.yearOf(m) ? 'hit' : ''}"><td>${a.year}</td><td>${plain(a.pay)}</td><td>${plain(a.interest)}</td><td>${plain(a.principal)}</td><td>${plain(a.bal)}</td></tr>`).join('')}</tbody></table></div><p class="hint small">Beträge in Euro, gerundet. Alle einzelnen Termine stehen im Excel-Export unter ⚙️.</p></div>`).join('')}` : ''}`;
+  if (L.length) el.dataset.seen = 1;
+  if (ok.length) {
+    const ys = [], a = Math.min(...ok.map(x => Calc.yearOf(Calc.ym(x.l.payout)))), b = Math.max(...ok.map(x => Calc.yearOf(x.rows[x.rows.length - 1].m)));
+    for (let y = a; y <= b; y++) ys.push(y);
+    Charts.stacked($('#bizChart'), ys, ok.map(x => ({ name: x.l.name, color: x.c, values: ys.map(y => Calc.bizBalance(x.l, x.rows, y * 12 + 11)) })), 'Restschuld der Geschäftskredite je Jahresende');
+  }
+  el.querySelectorAll('[data-b]').forEach(i => { i.onchange = () => {
+    const l = D().loans.find(q => q.id === i.dataset.b), k = i.dataset.k, v = i.value.trim();
+    l[k] = ['principal', 'rate', 'payment'].includes(k) ? (v === '' ? null : Math.max(0, parseNum(v))) : k === 'every' ? +v : v;
+    l.updatedAt = Date.now(); persist();
+  }; });
+  el.querySelectorAll('[data-bdel]').forEach(b => { b.onclick = () => { if (confirm('Geschäftskredit entfernen?')) { Object.assign(D().loans.find(q => q.id === b.dataset.bdel), { deleted: true, updatedAt: Date.now() }); persist(); } }; });
+  $('#bizAdd').onclick = () => { const l = newBiz(`${L.length + 1}. Geschäftskredit`); D().loans.push(l); persist().then(() => { const d = [...el.querySelectorAll('details')].find(q => q.dataset.id === l.id); if (d) d.open = true; }); };
+}
+
 // ---------- Sondertilgung eintragen ----------
 function openExtra(id, loanId, amount) {
   const data = D(), L = Calc.loans(data).filter(l => Calc.num(l.rate) > 0 || l.id === loanId);
@@ -510,7 +571,8 @@ async function restore(file) {
 }
 async function applyData(obj) {
   const t = Date.now(), stamp = list => (list || []).map(x => ({ ...x, updatedAt: t }));
-  const had = D(), keepGone = (old, neu) => [...neu, ...(old || []).filter(o => !neu.some(n => n.id === o.id)).map(o => ({ ...o, deleted: true, updatedAt: t }))];
+  const had = D(), noBiz = !obj.loans.some(l => l.biz); // ältere Dateien kennen keine Geschäftskredite, dann bleiben die vorhandenen
+  const keepGone = (old, neu) => [...neu, ...(old || []).filter(o => !neu.some(n => n.id === o.id)).map(o => (o.biz && noBiz ? o : { ...o, deleted: true, updatedAt: t }))];
   // Neue Zeitstempel, damit die Übernahme auch beim Abgleich mit dem anderen Gerät gewinnt
   Store.data = { v: 1, settings: { ...defaults().settings, ...obj.settings, updatedAt: t }, loans: keepGone(had.loans, stamp(obj.loans)), extras: keepGone(had.extras, stamp(obj.extras)),
     plans: Object.fromEntries(Object.entries({ ...Object.fromEntries(Object.keys(had.plans || {}).map(k => [k, {}])), ...(obj.plans || {}) }).map(([k, v]) => [k, { ...v, updatedAt: t }])), local: had.local };
@@ -518,7 +580,18 @@ async function applyData(obj) {
   toast('Daten übernommen');
 }
 // …/tilgung/#start=<komprimierte Daten>. Der Teil nach # wird nie an einen Server geschickt.
-const LINK_DATA = location.hash.startsWith('#start=') ? location.hash.slice(7) : null;
+// #start= ersetzt alles, #add= ergänzt nur, was noch fehlt, und ändert nichts Vorhandenes.
+const LINK = location.hash.match(/^#(start|add)=(.+)$/), LINK_DATA = LINK && LINK[2];
+window.addEventListener('hashchange', () => { if (/^#(start|add)=/.test(location.hash)) location.reload(); });
+async function addMissing(obj) {
+  const have = Calc.loans(D()).length > 0, t = Date.now();
+  const neu = obj.loans.filter(l => (l.biz || !have) && !D().loans.some(o => o.id === l.id && !o.deleted)).map(l => ({ ...l, updatedAt: t }));
+  if (!neu.length) { toast('Schon alles vorhanden, nichts geändert'); return; }
+  D().loans = [...D().loans.filter(o => !neu.some(n => n.id === o.id)), ...neu];
+  if (neu.some(l => l.biz)) S.view = 'biz';
+  await persist();
+  toast('Kredite ergänzt');
+}
 async function importFromLink(fresh) {
   if (!LINK_DATA || importFromLink.done) return;
   importFromLink.done = true;
@@ -529,6 +602,7 @@ async function importFromLink(fresh) {
     obj = JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
   } catch (e) { toast('Startwerte-Link ist beschädigt'); return; }
   if (!valid(obj)) return;
+  if (LINK[1] === 'add') return addMissing(obj);
   if (!fresh && Calc.loans(D()).length && !confirm('Startwerte aus dem Link übernehmen? Die aktuellen Daten werden ersetzt.')) return;
   await applyData(obj);
 }
@@ -557,6 +631,11 @@ async function exportExcel() {
     const ws = sheet(`${i + 1} ${l.name}`, ['Monat', 'Rate', 'Zinsen', 'Tilgung', 'Sondertilgung', 'Restschuld']);
     rowsOf(l).forEach(r => ws.addRow([new Date(Date.UTC(Calc.yearOf(r.m), r.m % 12, 1)), r.pay, r.interest, r.principal, r.extra, r.bal]));
     ws.getColumn(1).numFmt = 'mm.yyyy'; [2, 3, 4, 5, 6].forEach(c => { ws.getColumn(c).numFmt = money; });
+  });
+  Calc.bizLoans(data).filter(l => !Calc.bizMissing(l).length).forEach((l, i) => {
+    const ws = sheet(`G${i + 1} ${l.name}`, ['Zahlung Ende', 'Zahlung', 'Zinsen', 'Tilgung', 'Restschuld']);
+    Calc.bizSchedule(l, follow()).forEach(r => ws.addRow([new Date(Date.UTC(Calc.yearOf(r.m), r.m % 12, 1)), r.pay, r.interest, r.principal, r.bal]));
+    ws.getColumn(1).numFmt = 'mm.yyyy'; [2, 3, 4, 5].forEach(c => { ws.getColumn(c).numFmt = money; });
   });
   const x = sheet('Sondertilgungen', ['Datum', 'Kredit', 'Betrag']);
   Calc.live(data.extras).sort((a, b) => a.date.localeCompare(b.date)).forEach(e => x.addRow([dmy(e.date), data.loans.find(l => l.id === e.loanId)?.name || '', e.amount]));
@@ -599,7 +678,7 @@ function init() {
     else if (Store.unlocked && hiddenAt && Date.now() - hiddenAt > 180000) lockNow();
     else if (Store.unlocked) syncNow(false);
   });
-  window.addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; if (['home', 'loans', 'costs'].includes(S.view)) refresh(); } });
+  window.addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; if (['home', 'loans', 'costs', 'biz'].includes(S.view)) refresh(); } });
   if (!window.crypto?.subtle) { document.body.innerHTML = '<p style="padding:24px">Diese App braucht eine sichere Verbindung (https).</p>'; return; }
   showLock(Store.exists() ? 'unlock' : 'setup');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service Worker', e));

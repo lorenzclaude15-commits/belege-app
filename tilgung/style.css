@@ -275,9 +275,13 @@ details summary::-webkit-details-marker { display: none; }
 .kpis.k3 .kpi { padding: 10px 8px; }
 
 /* ---- Tilgungs-App ---- */
+.bottomnav button { font-size: clamp(10px, 2.9vw, 12px); min-width: 0; padding-left: 0; padding-right: 0; }
+.two > *, .field input, .field select { min-width: 0; max-width: 100%; }
+.pill { white-space: nowrap; }
+.bottomnav .fab { width: 58px; height: 58px; font-size: 26px; }
 :root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #6a4ce2; --grid: #e3e8e7; }
 @media (prefers-color-scheme: dark) { :root { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9887ef; --grid: #2c3837; } }
-.bottomnav { grid-template-columns: 1fr 1fr 1fr 72px 1fr 1fr; }
+.bottomnav { grid-template-columns: repeat(3, minmax(0, 1fr)) 60px repeat(3, minmax(0, 1fr)); padding-left: 2px; padding-right: 2px; }
 .pill.warn { background: var(--warn-soft); color: var(--text); }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
@@ -308,3 +312,4 @@ input[type=range] { width: 100%; accent-color: var(--primary); }
   .kpis { grid-template-columns: repeat(4, 1fr); }
   .bottomnav { padding-left: calc(50vw - 360px); padding-right: calc(50vw - 360px); }
 }
+@media (max-width: 480px) { .two:has(input[type=month]) { grid-template-columns: 1fr; } }
