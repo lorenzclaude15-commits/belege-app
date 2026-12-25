@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilgung</title>
+<meta name="theme-color" content="#1f5fbf">
+<meta name="description" content="Restschuld, Tilgungsplan und die beste Sondertilgung für alle Hauskredite">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1 id="title">Start</h1>
+  <span style="display:flex;gap:8px"><button id="moreBtn" class="small-btn" aria-label="Einstellungen">⚙️</button>
+  <button id="lockBtn" class="small-btn" aria-label="Sperren">🔒</button></span>
+</header>
+
+<main>
+  <section id="view-home" class="view"></section>
+  <section id="view-loans" class="view" hidden></section>
+  <section id="view-must" class="view" hidden></section>
+  <section id="view-advice" class="view" hidden></section>
+  <section id="view-more" class="view" hidden></section>
+</main>
+
+<nav class="bottomnav">
+  <button data-view="home" class="active"><span class="ico">🏠</span><span>Start</span></button>
+  <button data-view="loans"><span class="ico">📉</span><span>Kredite</span></button>
+  <button id="addBtn" class="fab" aria-label="Sondertilgung eintragen"><span>＋</span></button>
+  <button data-view="must"><span class="ico">🎯</span><span>Pflicht</span></button>
+  <button data-view="advice"><span class="ico">💡</span><span>Vorschlag</span></button>
+</nav>
+
+<dialog id="entryDlg" class="sheet"><div id="entryBody"></div></dialog>
+
+<dialog id="deliverDlg" class="sheet">
+  <h2 id="deliverTitle">Datei ist fertig</h2>
+  <p id="deliverInfo" class="hint"></p>
+  <button class="big primary" id="deliverSave">⬇️ Herunterladen</button>
+  <button class="big" id="deliverShare" hidden>📤 Teilen (Mail, Drive …)</button>
+  <button class="text" data-close>Schließen</button>
+</dialog>
+
+<div id="lock" class="lock" hidden></div>
+<div id="toast" class="toast" hidden><span id="toastText"></span></div>
+<input id="restoreInput" type="file" accept=".json,application/json" hidden>
+
+<script src="calc.js"></script>
+<script src="store.js"></script>
+<script src="sync.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+Tilgungs-App – Restschuld, Tilgungsplan und die beste Sondertilgung
+===================================================================
+
+Was ist das?
+  Eine Web-App (PWA) für Handy und PC. Einmal in Chrome öffnen und über
+  "App installieren" / "Zum Startbildschirm hinzufügen" installieren.
+
+Was sie kann
+  Start      Restschuld, Tilgung und Zinsen dieses Jahr, schuldenfrei ab wann.
+             Von Oktober bis Dezember Hinweis auf die Sondertilgung.
+  Kredite    Tilgungsplan je Kredit nach Jahren oder Monaten.
+  Pflicht    Wie viel je Kredit in den verbleibenden Jahren sondergetilgt
+             werden muss, damit er am Ende der Zinsbindung bezahlt ist.
+  Vorschlag  Verfügbares Kapital eingeben, Aufteilung und Kosten der
+             Absicherung sehen.
+  Mehr       Kredite, Excel, Kalenderdatei, Sicherung, Synchronisation, PIN.
+
+Datenschutz
+  Alle Zahlen liegen nur verschlüsselt (AES-256, Schlüssel aus der PIN) im
+  Browser-Speicher des Geräts. Der Programmcode hier enthält keine Daten.
+  Die Synchronisation legt nur einen verschlüsselten Block in einem geheimen
+  GitHub-Gist ab, lesbar nur mit dem Sync-Passwort.
